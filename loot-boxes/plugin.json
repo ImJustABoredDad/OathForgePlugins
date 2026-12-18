@@ -1,0 +1,9 @@
+{
+  "id": "loot-boxes",
+  "name": "Loot Boxes",
+  "version": "1.1.0",
+  "description": "Make an openable item (a grab bag, a satchel) and fill it with loot: edits item_template and item_loot_template together. Adds a Loot Boxes page.",
+  "author": "Oath Forge",
+  "apiVersion": 3,
+  "defaultQuerySet": "trinitycore-3.3.5"
+}

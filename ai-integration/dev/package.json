@@ -1,0 +1,16 @@
+{
+  "name": "oathforge-ai-integration-dev",
+  "private": true,
+  "scripts": {
+    "test": "node test.cjs",
+    "build": "node build.cjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ajv": "^8.20.0",
+    "esbuild": "^0.28.2"
+  },
+  "devDependencies": {
+    "linkedom": "^0.18.15"
+  }
+}

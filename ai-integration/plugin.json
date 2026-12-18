@@ -1,0 +1,19 @@
+{
+  "id": "ai-integration",
+  "name": "AI Integration",
+  "version": "1.3.1",
+  "apiVersion": 3,
+  "author": "Oath Forge",
+  "description": "Local MCP tools for records, armor sets, previews, map spawns and scene building. Read-only by default. Choose Assisted or Auto in Write Mode.",
+  "main": "plugin.js",
+  "node": "bridge.mjs",
+  "settings": [
+    {
+      "key": "enabled",
+      "label": "Allow local MCP connections",
+      "type": "bool",
+      "default": true,
+      "description": "Only enable for trusted local applications running as your user. Auto mode allows trusted local clients to save without approval."
+    }
+  ]
+}
