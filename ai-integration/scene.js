@@ -704,9 +704,7 @@ async function checkScene(c, a) {
     const center = [0, 1, 2].map((i) => objects.reduce((s, o) => s + o.position[i], 0) / objects.length),
       radius = objects.reduce((m, o) => Math.max(m, Math.hypot(...o.position.map((v, i) => v - center[i]))), 0) + 15
     for (const kind of ['creature', 'gameobject']) {
-      const near = await findSpawns(c, { kind, map, position: center, radius, limit: 100 })
-      if (near.nextOffset !== null)
-        skipped.push('Overlap: only the nearest 100 saved ' + kind + ' spawns were compared.')
+      const near = await findSpawns(c, { kind, map, position: center, radius })
       await each(near.results, async (r) => {
         const t = await c.services.world.spawnTemplate(kind, r.entry)
         if (!t) return
@@ -916,9 +914,9 @@ async function survey(c, a) {
   const spawns = {}
   if (!c.versions.current())
     for (const kind of ['creature', 'gameobject'])
-      spawns[kind] = await findSpawns(c, { kind, map, position: center, radius, limit: 30 })
+      spawns[kind] = await findSpawns(c, { kind, map, position: center, radius })
   const offset = a.offset ?? 0,
-    end = offset + (a.limit ?? 30)
+    end = a.limit === undefined ? scenery.length : offset + a.limit
   return {
     map,
     area,

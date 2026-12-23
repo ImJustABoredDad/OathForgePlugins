@@ -93,7 +93,14 @@ function check(ticket) {
   if (stopped || !enabled() || !assisted || session !== ticket)
     throw new InputError('Write Mode is off or changed. Check the AI Integration page.')
 }
+let targetCache = { at: 0, value: '' }
 async function target() {
+  if (Date.now() - targetCache.at < 1000) return targetCache.value
+  const value = await readTarget()
+  targetCache = { at: Date.now(), value }
+  return value
+}
+async function readTarget() {
   const { mysql, pluginQueries, gameVersion } = await core.settings.app.get()
   return JSON.stringify([
     mysql.host,
@@ -117,7 +124,10 @@ core.events?.on('oathforge.mcp.advertise', (data) => {
   )
     return
   if (advertised.size < 100 || advertised.has(data.source))
-    advertised.set(data.source, { description: data.description.slice(0, 300), at: Date.now() })
+    advertised.set(data.source, {
+      description: data.description.slice(0, 300),
+      at: Date.now()
+    })
 })
 core.events?.on('oathforge.mcp.result', (data) => {
   const request = requests.get(data?.id)
@@ -129,7 +139,12 @@ async function extension(name, args, key) {
   await new Promise((resolve) => setTimeout(resolve, 250))
   for (const [source, r] of advertised) if (Date.now() - r.at > 5000) advertised.delete(source)
   if (name === 'list_extensions')
-    return { sources: Array.from(advertised, ([source, { description }]) => ({ source, description })) }
+    return {
+      sources: Array.from(advertised, ([source, { description }]) => ({
+        source,
+        description
+      }))
+    }
   if (!advertised.has(args.source)) throw new InputError('Unknown extension.')
   let timer
   try {
@@ -141,7 +156,7 @@ async function extension(name, args, key) {
         source: args.source,
         entry: args.entry,
         offset: args.offset ?? 0,
-        limit: args.limit ?? 12
+        limit: args.limit
       })
     })
   } finally {
@@ -156,7 +171,7 @@ async function dispatch(name, args, key, received) {
   if (name === 'oathforge_status')
     return {
       connected: true,
-      apiVersion: core.apiVersion,
+      appVersion: core.appVersion,
       game: core.versions.current() || 'TrinityCore 3.3.5',
       mode: auto ? 'auto' : assisted ? 'assisted' : 'read-only',
       tools: config?.count,
@@ -195,9 +210,14 @@ async function dispatch(name, args, key, received) {
       start = args.offset ?? 0
     return {
       total: all.length,
-      results: all
-        .slice(start, start + (args.limit ?? 12))
-        .map((r) => ({ id: r.id, status: r.status, at: r.at, summary: r.summary, mode: r.mode, canUndo: !!r.undo }))
+      results: all.slice(start, args.limit === undefined ? undefined : start + args.limit).map((r) => ({
+        id: r.id,
+        status: r.status,
+        at: r.at,
+        summary: r.summary,
+        mode: r.mode,
+        canUndo: !!r.undo
+      }))
     }
   }
   if (!plan) {
@@ -217,12 +237,32 @@ async function dispatch(name, args, key, received) {
     action = await undoAction(core, original.undo)
   } else if (name === 'propose_scene') action = await prepareScene(core, args)
   else action = await prepare(core, name, args)
-  if (plan) return { status: 'preview', summary: action.summary, review: action.details }
+  if (plan)
+    return {
+      status: 'preview',
+      summary: action.summary,
+      review: action.details
+    }
   check(ticket)
-  const item = { ...action, id: key, ticket, destination, scope, time: Date.now(), auto }
+  const item = {
+    ...action,
+    id: key,
+    ticket,
+    destination,
+    scope,
+    time: Date.now(),
+    auto
+  }
   pending.set(key, item)
-  const queued = status(key, 'pending', { summary: action.summary, review: action.details })
-  Object.assign(queued, { summary: action.summary, at: item.time, mode: 'assisted' })
+  const queued = status(key, 'pending', {
+    summary: action.summary,
+    review: action.details
+  })
+  Object.assign(queued, {
+    summary: action.summary,
+    at: item.time,
+    mode: 'assisted'
+  })
   if (auto) {
     if (Date.now() - received > 30000 || !(await invoke('active', client, key))) {
       if (item.outcome) return publicRecord(history.get(key))
@@ -236,6 +276,36 @@ async function dispatch(name, args, key, received) {
   core.ui.showToast('AI Integration has a proposal for review.', 'info')
   render()
   return queued
+}
+// Lists in the editor reload after the answer is sent, once per burst of changes, not once per change.
+const stale = new Set()
+let refreshTimer
+function refreshSoon(indexes) {
+  for (const index of indexes) stale.add(index)
+  clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(async () => {
+    const names = [...stale]
+    stale.clear()
+    for (const index of names) {
+      try {
+        const kind = {
+          items: 'item',
+          creatures: 'creature',
+          gameobjects: 'gameobject',
+          quests: 'quest'
+        }[index]
+        if (index === 'loot') {
+          core.lookups.invalidate('referenceLoot')
+          core.lookups.invalidate('gameobjectLoot')
+          continue
+        }
+        if (kind) core.lookups.invalidate(kind)
+        await core.indexes.get(index).load(true)
+      } catch {
+        core.ui.showToast('Saved. Reopen the editor to refresh the list.', 'info')
+      }
+    }
+  }, 1500)
 }
 async function decide(item, approve) {
   if (working || !pending.has(item.id)) return
@@ -263,20 +333,7 @@ async function decide(item, approve) {
           : 'Spawn saved. Reopen the map to see it.',
       result.verified === false ? 'info' : 'success'
     )
-    for (const index of [item.index].flat().filter(Boolean)) {
-      try {
-        const kind = { items: 'item', creatures: 'creature', gameobjects: 'gameobject', quests: 'quest' }[index]
-        if (index === 'loot') {
-          core.lookups.invalidate('referenceLoot')
-          core.lookups.invalidate('gameobjectLoot')
-          continue
-        }
-        if (kind) core.lookups.invalidate(kind)
-        await core.indexes.get(index).load(true)
-      } catch {
-        core.ui.showToast('Saved. Reopen the editor to refresh the list.', 'info')
-      }
-    }
+    refreshSoon([item.index].flat().filter(Boolean))
   } catch (e) {
     if (!item.outcome)
       finish(item, 'failed', e instanceof InputError ? e.message : 'Save failed. Check the record before retrying.')
@@ -319,7 +376,11 @@ async function listen() {
               : 'Oath Forge could not complete this operation. Check the database, client files and plugin version.'
         }
       }
-      calls.unshift({ name: job.name, at: new Date().toLocaleTimeString(), ok: !reply.error })
+      calls.unshift({
+        name: job.name,
+        at: new Date().toLocaleTimeString(),
+        ok: !reply.error
+      })
       calls.length = Math.min(calls.length, 12)
       await invoke('answer', client, job.key, reply)
       render()
@@ -452,7 +513,13 @@ function draw(root) {
       {},
       h('strong', {}, item.summary),
       h('div', { class: 'muted' }, item.id),
-      item.image ? h('img', { class: 'mcp-scene', src: item.image, alt: 'Preview of this scene' }) : '',
+      item.image
+        ? h('img', {
+            class: 'mcp-scene',
+            src: item.image,
+            alt: 'Preview of this scene'
+          })
+        : '',
       h('pre', {}, JSON.stringify(item.details, null, 2)),
       h('div', { class: 'mcp-row' }, no, yes)
     )

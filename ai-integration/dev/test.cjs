@@ -93,7 +93,14 @@ const api = {
   loot: { load: async () => ({ rows: [] }) },
   displays: {
     sets: async () => ({
-      sets: [{ entry: 37, name: 'Winter', variant: 'Red', pieces: [{ slot: 'head', name: 'Crown' }] }]
+      sets: [
+        {
+          entry: 37,
+          name: 'Winter',
+          variant: 'Red',
+          pieces: [{ slot: 'head', name: 'Crown' }]
+        }
+      ]
     }),
     getSet: async () => ({ pieces: [{ slot: 'head', displayId: 120 }] })
   },
@@ -109,7 +116,7 @@ const api = {
 }
 let journal = {}
 global.core = {
-  apiVersion: 3,
+  appVersion: '0.5.0',
   events: {
     handlers: new Map(),
     on(k, fn) {
@@ -117,12 +124,19 @@ global.core = {
     },
     emit(k, data) {
       if (k === 'oathforge.mcp.discover')
-        this.handlers.get('oathforge.mcp.advertise')({ source: 'test.items', description: 'Fixture' })
+        this.handlers.get('oathforge.mcp.advertise')({
+          source: 'test.items',
+          description: 'Fixture'
+        })
       if (k === 'oathforge.mcp.read')
-        this.handlers.get('oathforge.mcp.result')({ source: data.source, id: data.id, result: [data.entry] })
+        this.handlers.get('oathforge.mcp.result')({
+          source: data.source,
+          id: data.id,
+          result: [data.entry]
+        })
     }
   },
-  plugin: { id: 'ai-integration', version: '1.3.1' },
+  plugin: { id: 'ai-integration', version: '1.4.0' },
   services: api,
   storage: {
     get: async () => structuredClone(journal),
@@ -154,7 +168,17 @@ global.core = {
           ]).flat()
         ].map((Field) => ({ Field }))
       if (sql.startsWith('SELECT c.id'))
-        return [{ map: 1, anchor: 62004, x: 100, y: 20, z: 30, npcflag: 128, modelid1: 10 }]
+        return [
+          {
+            map: 1,
+            anchor: 62004,
+            x: 100,
+            y: 20,
+            z: 30,
+            npcflag: 128,
+            modelid1: 10
+          }
+        ]
       if (sql.startsWith('SELECT EXISTS')) return [{ used: 0 }]
       if (sql.startsWith('SELECT entry,name')) return [{ entry: 1, name: 'Wolf', BuyPrice: 50 }]
       throw Error('Unexpected query')
@@ -168,7 +192,12 @@ global.core = {
   settings: {
     get: () => mode,
     onChange: (f) => (settingsListener = f),
-    app: { get: async () => ({ mysql: { password: 'DO_NOT_SEND' }, setMakerWeights: { head: 0.9 } }) }
+    app: {
+      get: async () => ({
+        mysql: { password: 'DO_NOT_SEND' },
+        setMakerWeights: { head: 0.9 }
+      })
+    }
   },
   lookups: { invalidate() {} },
   indexes: { get: () => ({ load: async () => {} }) },
@@ -186,7 +215,11 @@ global.core = {
         }
       }
     },
-    enums: { item: { STAT_TYPE: [{ value: 0 }, ...example.stats.map((s) => ({ value: s.type }))] } },
+    enums: {
+      item: {
+        STAT_TYPE: [{ value: 0 }, ...example.stats.map((s) => ({ value: s.type }))]
+      }
+    },
     validateRow: () => ({})
   }
 }
@@ -214,9 +247,14 @@ async function main() {
   try {
     await fromDir('plugin.js')
     page.render(root)
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(dir, 'server.cjs')] }))
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [join(dir, 'server.cjs')]
+      })
+    )
     const { tools } = await client.listTools()
-    assert.equal(tools.length, 52)
+    assert.equal(tools.length, 56)
     assert.equal((await call('oathforge_status')).mode, 'read-only')
     const patch = { kind: 'item', entry: 1, changes: { armor: 42 } }
     await call('propose_update', patch, true)
@@ -264,7 +302,12 @@ async function main() {
     await sleep(20)
     assert.equal((await call('proposal_status', { id: item.id })).status, 'applied')
     assert.equal(current.template.armor, 42)
-    const copy = await call('propose_create', { kind: 'creature', entry: 20, name: 'Wolf', copyFrom: 1 })
+    const copy = await call('propose_create', {
+      kind: 'creature',
+      entry: 20,
+      name: 'Wolf',
+      copyFrom: 1
+    })
     button('Reject')
     assert.equal((await call('proposal_status', { id: copy.id })).status, 'rejected')
     assert.equal(writes, 1)
@@ -280,13 +323,22 @@ async function main() {
     await sleep(20)
     assert.equal(Object.keys(gear.pieces).length, 8)
     assert.equal(gear.pieces.head.displayId, 120)
-    const gate = await call('propose_spawn', { kind: 'gameobject', entry: 1, map: 1, position: [1, 2, 3], facing: 90 })
+    const gate = await call('propose_spawn', {
+      kind: 'gameobject',
+      entry: 1,
+      map: 1,
+      position: [1, 2, 3],
+      facing: 90
+    })
     button('Approve and save')
     await sleep(20)
     assert.equal((await call('proposal_status', { id: gate.id })).result.guid, 31)
     assert.equal(spawn.spawns[0].orientation, Math.PI / 2)
     assert.equal(writes, 3)
-    const cancel = await call('propose_update', { ...patch, changes: { armor: 24 } })
+    const cancel = await call('propose_update', {
+      ...patch,
+      changes: { armor: 24 }
+    })
     root.querySelector('.mcp-mode').click()
     assert.equal((await call('proposal_status', { id: cancel.id })).status, 'cancelled')
     mode = false
@@ -341,13 +393,20 @@ async function main() {
       itemTooltip: async ({ itemSet }) => ({
         icon: null,
         spells: {},
-        set: { name: 'Pair', items: [1, 2], bonuses: [{ pieces: 2, text: String(itemSet) }] }
+        set: {
+          name: 'Pair',
+          items: [1, 2],
+          bonuses: [{ pieces: 2, text: String(itemSet) }]
+        }
       })
     }
     assert.equal((await call('get_item_set', { id: 699 })).bonuses[0].text, '699')
     assert.equal((await call('get_item_tooltip', { entry: 1 })).set.name, 'Pair')
     assert.equal((await call('get_records', { kind: 'item', entries: [1, 32837] })).results.length, 2)
-    await call('filter_records', { kind: 'item', filters: [{ field: 'name', op: 'contains', value: "Wolf'" }] })
+    await call('filter_records', {
+      kind: 'item',
+      filters: [{ field: 'name', op: 'contains', value: "Wolf'" }]
+    })
     await call('filter_records', { kind: 'item', filters: [{ field: 'name OR 1', op: 'eq', value: 'x' }] }, true)
     const planChange = (tool, args, error = false) => call('plan_change', { tool, args }, error)
     await planChange('propose_update', { ...patch, sql: 'NO' }, true)
@@ -368,10 +427,22 @@ async function main() {
     assert(weapons.sql.includes('2600,1500'))
     assert(weapons.sql.includes('i.InventoryType=13'))
     assert.equal(
-      (await call('find_spawns', { kind: 'gameobject', map: 1, position: [1, 2, 3], radius: 5 })).results[0].guid,
+      (
+        await call('find_spawns', {
+          kind: 'gameobject',
+          map: 1,
+          position: [1, 2, 3],
+          radius: 5
+        })
+      ).results[0].guid,
       31
     )
-    api.world.objectDetails = async () => ({ entry: 1, guid: 31, orientation: 0, rotation: [0, 0, 0, 1] })
+    api.world.objectDetails = async () => ({
+      entry: 1,
+      guid: 31,
+      orientation: 0,
+      rotation: [0, 0, 0, 1]
+    })
     const edit = { kind: 'gameobject', map: 1, guid: 31, facing: 90 }
     await planChange('propose_edit_spawn', { ...edit, map: 2 }, true)
     const loot = {
@@ -383,7 +454,10 @@ async function main() {
       ]
     }
     await planChange('propose_loot', loot, true)
-    const vendorArgs = { entry: 17, items: [{ item: 1, maxcount: 5, incrtime: 60, ExtendedCost: 12 }] }
+    const vendorArgs = {
+      entry: 17,
+      items: [{ item: 1, maxcount: 5, incrtime: 60, ExtendedCost: 12 }]
+    }
     await planChange('propose_vendor', vendorArgs)
     await call('propose_bulk_update', changes, true)
     assert.equal(transactions, 0)
@@ -423,26 +497,165 @@ async function main() {
     assert(Math.abs(spawn.spawns[0].rotation[2] - Math.SQRT1_2) < 1e-10)
     assert.equal((await call('propose_vendor', vendorArgs)).status, 'applied')
     assert.equal(vendor.items[0].maxcount, 5)
+    // Edit a list in place instead of resending it.
+    assert.equal(
+      (
+        await call('propose_vendor', {
+          entry: 17,
+          merge: true,
+          items: [{ item: 2, ExtendedCost: 7 }]
+        })
+      ).status,
+      'applied'
+    )
+    assert.deepEqual(
+      vendor.items.map((r) => [r.item, r.ExtendedCost]),
+      [
+        [1, 12],
+        [2, 7]
+      ]
+    )
+    assert.equal((await call('propose_vendor', { entry: 17, remove: [1] })).status, 'applied')
+    assert.deepEqual(
+      vendor.items.map((r) => r.item),
+      [2]
+    )
+    await call('propose_vendor', { entry: 17 }, true)
+    // One call, many changes. A template plus a list of overrides builds many rows.
+    const ops = [
+      {
+        tool: 'propose_vendor',
+        args: { entry: 17, merge: true },
+        each: [{ items: [{ item: 1 }] }, { items: [{ item: 2, ExtendedCost: 9 }] }]
+      },
+      { tool: 'propose_vendor', args: { entry: 17, remove: [2] } }
+    ]
+    assert.equal((await planChange('propose_batch', { ops })).summary, 'Batch of 3 changes')
+    const many = await call('propose_batch', { ops })
+    assert.equal(many.status, 'applied')
+    assert.equal(many.result.count, 3)
+    assert.deepEqual(
+      vendor.items.map((r) => r.item),
+      [1]
+    )
+    const broken = await call('propose_batch', {
+      ops: [
+        { tool: 'propose_vendor', args: { entry: 17, remove: [1] } },
+        {
+          tool: 'propose_update',
+          args: { kind: 'item', entry: 77, changes: { armor: 1 } }
+        }
+      ]
+    })
+    assert.equal(broken.status, 'failed')
+    assert.match(broken.result, /Step 2 \(propose_update\).*1 earlier step/)
+    assert.equal(vendor.items.length, 0)
+    await call(
+      'propose_batch',
+      {
+        ops: [
+          {
+            tool: 'propose_create',
+            args: { kind: 'item' },
+            each: [{ entry: 5 }]
+          }
+        ]
+      },
+      true
+    )
+    await call('propose_batch', { ops: [{ tool: 'propose_undo', args: { id: 'x' } }] }, true)
+    // Extended costs and item sets.
+    let cost = null,
+      set = null
+    api.extendedCosts = {
+      nextEntry: async () => 3000,
+      listCosts: async () => [{ entry: 3000, name: '5 × Wolf', detail: '' }],
+      load: async () => cost && structuredClone(cost),
+      create: async (id) => ((cost = { template: { id } }), structuredClone(cost)),
+      save: async (r) => ((cost = structuredClone(r)), r)
+    }
+    const made = await call('propose_extended_cost', {
+      honor: 10,
+      items: [{ item: 1, count: 5 }]
+    })
+    assert.equal(made.result.id, 3000)
+    assert.equal(made.result.verified, true)
+    assert.equal(cost.template.req_item_cost_1, 5)
+    assert.equal(cost.template.req_item_2, 0)
+    assert.equal((await call('list_extended_costs', { query: 'wolf' })).total, 1)
+    api.itemSets = {
+      nextEntry: async () => 500,
+      load: async () => set && structuredClone(set),
+      create: async (id) => ((set = { template: { id } }), structuredClone(set)),
+      save: async (r) => ((set = structuredClone(r)), r),
+      assigned: async () => [1, 2]
+    }
+    const pair = await call('propose_item_set', {
+      name: 'Pair',
+      items: [1, 2],
+      bonuses: [{ pieces: 2, spell: 99 }]
+    })
+    assert.equal(pair.result.pieces, 2)
+    assert.equal(pair.result.verified, true)
+    assert.equal(set.template.effect_spell_id_1, 99)
+    assert.equal(set.template.item_3, 0)
     api.loot.save = async (_, r) => r
     assert.equal((await call('propose_loot', { ...loot, rows: loot.rows.slice(0, 1) })).result.verified, true)
     assert.deepEqual(await call('read_extension', { source: 'test.items', entry: 2 }), [2])
     assert.equal((await call('list_extensions')).sources[0].source, 'test.items')
     const fields = [{ column: 'Spell0', type: 'u32' }]
-    core.schema.tables.creature = { creatureSpells: { name: 'creature_template_spell', key: [], fields } }
-    api.creatures = { load: async () => ({ spells: { Spell0: 1 } }), save: async (r) => r }
-    assert.equal((await call('get_schema', { kind: 'creature', section: 'spells' })).results[0].column, 'Spell0')
-    assert.equal((await call('propose_creature_details', { entry: 1, spells: { Spell0: 2 } })).result.verified, true)
-    core.schema.tables.quest = {
-      questTemplate: { name: 'quest_template', key: ['ID'], fields: [{ column: 'QuestLevel', type: 'i16' }] }
+    core.schema.tables.creature = {
+      creatureSpells: { name: 'creature_template_spell', key: [], fields }
     }
-    api.quests = { load: async () => ({ template: { ID: 1, QuestLevel: 2 }, objectEnders: [] }), save: async (r) => r }
+    api.creatures = {
+      load: async () => ({ spells: { Spell0: 1 } }),
+      save: async (r) => r
+    }
+    assert.equal((await call('get_schema', { kind: 'creature', section: 'spells' })).results[0].column, 'Spell0')
     assert.equal(
-      (await call('propose_quest_details', { entry: 1, changes: { QuestLevel: 3 }, objectEnders: [1] })).result
-        .verified,
+      (
+        await call('propose_creature_details', {
+          entry: 1,
+          spells: { Spell0: 2 }
+        })
+      ).result.verified,
+      true
+    )
+    core.schema.tables.quest = {
+      questTemplate: {
+        name: 'quest_template',
+        key: ['ID'],
+        fields: [{ column: 'QuestLevel', type: 'i16' }]
+      }
+    }
+    api.quests = {
+      load: async () => ({
+        template: { ID: 1, QuestLevel: 2 },
+        objectEnders: []
+      }),
+      save: async (r) => r
+    }
+    assert.equal(
+      (
+        await call('propose_quest_details', {
+          entry: 1,
+          changes: { QuestLevel: 3 },
+          objectEnders: [1]
+        })
+      ).result.verified,
       true
     )
     api.world.deleteImpact = async () => []
-    assert.equal((await call('propose_delete_spawn', { kind: 'gameobject', guid: 31, map: 1 })).result.deleted, true)
+    assert.equal(
+      (
+        await call('propose_delete_spawn', {
+          kind: 'gameobject',
+          guid: 31,
+          map: 1
+        })
+      ).result.deleted,
+      true
+    )
     assert.equal(spawn.deleted[0].guid, 31)
     await call('propose_edit_spawn', {
       kind: 'creature',
@@ -459,26 +672,50 @@ async function main() {
       assert.deepEqual(steps[1][1], [5, 'Clone', 99])
     }
     assert.equal(
-      (await call('propose_create', { kind: 'item', entry: 5, copyFrom: 1, name: 'Clone', changes: { armor: 99 } }))
-        .status,
+      (
+        await call('propose_create', {
+          kind: 'item',
+          entry: 5,
+          copyFrom: 1,
+          name: 'Clone',
+          changes: { armor: 99 }
+        })
+      ).status,
       'applied'
     )
     // Scene building. The ground is flat at 10, except a roof at 30 over the origin.
     api.serverData = {
       status: async () => ({ maps: true, vmaps: true, mmaps: true }),
       heights: async (_, points) =>
-        points.map(([x, y]) => ({ surfaces: Math.hypot(x, y) < 1 ? [30, 10] : [10], height: 10, liquid: null })),
+        points.map(([x, y]) => ({
+          surfaces: Math.hypot(x, y) < 1 ? [30, 10] : [10],
+          height: 10,
+          liquid: null
+        })),
       raycast: async () => null,
       lineOfSight: async () => true,
-      path: async (_, from, to) => ({ found: to[0] < 100, partial: false, points: to[0] < 100 ? [from, to] : [] })
+      path: async (_, from, to) => ({
+        found: to[0] < 100,
+        partial: false,
+        points: to[0] < 100 ? [from, to] : []
+      })
     }
     api.world.maps = async () => [
       { id: 0, name: 'Zero' },
       { id: 1, name: 'Map' }
     ]
     api.world.spawnTemplate = async (kind, entry) =>
-      entry === 404 ? null : { name: kind + entry, model: { path: 'Creature\\Box.m2' }, wmo: false, scale: 1 }
-    api.world.model = async () => ({ positions: Float32Array.from([-1, -1, 0, 1, 1, 0, -1, -1, 2, 1, 1, 2]) })
+      entry === 404
+        ? null
+        : {
+            name: kind + entry,
+            model: { path: 'Creature\\Box.m2' },
+            wmo: false,
+            scale: 1
+          }
+    api.world.model = async () => ({
+      positions: Float32Array.from([-1, -1, 0, 1, 1, 0, -1, -1, 2, 1, 1, 2])
+    })
     const creature = (extra) => ({ kind: 'creature', entry: 1, ...extra })
     await call('draft_scene', { add: [creature({ position: [5, 5] })] }, true)
     assert.match(await call('draft_scene', { map: 0, add: [creature({ position: [0, 0] })] }, true), /30, 10/)
@@ -499,7 +736,14 @@ async function main() {
     scene = await call('draft_scene', {
       move: [{ id: 'npc-1', position: [200, 0, 10], faceTarget: [200, 5] }],
       add: [
-        { id: 'high', kind: 'gameobject', entry: 2, position: [40, 0, 15], snap: false, facing: 90 },
+        {
+          id: 'high',
+          kind: 'gameobject',
+          entry: 2,
+          position: [40, 0, 15],
+          snap: false,
+          facing: 90
+        },
         { id: 'same', kind: 'creature', entry: 2, position: [20, 10.2, 10] }
       ],
       remove: ['npc-4']
@@ -518,7 +762,16 @@ async function main() {
       for (const s of e.spawns) {
         out[s.kind === 'creature' ? 'creatures' : 'gameObjects'][s.guid] = 500 - s.guid
         const [x, y, z] = s.position
-        database.push({ kind: s.kind, guid: 500 - s.guid, id: s.entry, map: s.map, phaseMask: s.phaseMask, x, y, z })
+        database.push({
+          kind: s.kind,
+          guid: 500 - s.guid,
+          id: s.entry,
+          map: s.map,
+          phaseMask: s.phaseMask,
+          x,
+          y,
+          z
+        })
       }
       database = database.filter((r) => !e.deleted.some((d) => d.kind === r.kind && d.guid === r.guid))
       return out
@@ -557,7 +810,7 @@ async function main() {
     )
     console.log('PASS: scene drafts, layouts, checks, atomic placement and undo')
     console.log(
-      'PASS: MCP negotiation, 52 tools, vendor inventory, batch previews, validation, reads, approval, stale data, rejection, gear, spawn, cancellation and reconnect'
+      'PASS: MCP negotiation, 56 tools, vendor inventory, batch previews, validation, reads, approval, stale data, rejection, gear, spawn, cancellation and reconnect'
     )
   } finally {
     stopPlugin?.()

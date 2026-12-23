@@ -17,7 +17,7 @@ function call(name, args, signal) {
     const socket = net.createConnection(pathFor(endpoint.id))
     const stop = () => socket.destroy()
     signal.addEventListener('abort', stop, { once: true })
-    socket.setTimeout(45000, stop)
+    socket.setTimeout(175000, stop)
     socket.setEncoding('utf8')
     let data = ''
     socket.on('connect', () => socket.write(JSON.stringify({ name, args, token: endpoint.token }) + '\n'))
@@ -39,7 +39,7 @@ function call(name, args, signal) {
   })
 }
 const server = new Server(
-  { name: 'oathforge', version: '1.3.1' },
+  { name: 'oathforge', version: '1.4.0' },
   {
     capabilities: { tools: {} },
     instructions:

@@ -1,6 +1,6 @@
 # AI Integration for Oath Forge
 
-This optional API v3 plugin connects a local, stdio-capable MCP client to a running Oath Forge installation. It uses Oath Forge's services and active game version. The plugin includes its runtime dependencies. It needs no separate database login, network listener, AI account or model key.
+This optional plugin for Oath Forge 0.5.0 or later connects a local, stdio-capable MCP client to a running Oath Forge installation. It uses Oath Forge's services and active game version. The plugin includes its runtime dependencies. It needs no separate database login, network listener, AI account or model key.
 
 ## Install
 
@@ -77,7 +77,10 @@ Oath Forge re-reads the source record before applying updates and clones. A chan
 | propose_bulk_update | Apply shared changes and per-entry overrides in one transaction |
 | propose_change_id | Renumber a template with editor migration checks |
 | propose_edit_spawn, propose_delete_spawn | Update a spawn, add a new patrol to a stationary creature or remove a spawn |
-| propose_vendor, propose_loot | Replace direct vendor stock or create or replace loot rows |
+| propose_vendor, propose_loot | Replace direct vendor stock or loot rows, or edit them in place with `merge` (add or update the listed rows) and `remove` (drop items by ID) |
+| propose_extended_cost, list_extended_costs | Create or update a client Extended Cost row (honor, arena, up to five items) and list the existing ones |
+| propose_item_set | Create or update an item set: name, up to 17 pieces, up to 8 bonuses. Pieces are assigned in item_template too |
+| propose_batch | Run many propose_* operations in one call and one approval (see below) |
 | propose_creature_details, propose_quest_details | Edit equipment, spells, movement, resistances, quest givers and addon fields |
 | plan_change, list_proposals, propose_undo | Preview any proposal, inspect history and reverse supported edits |
 | survey_area | Describe a place: zone, ground heights, level open spots, map scenery with sizes and saved spawns |
@@ -93,9 +96,9 @@ For example, call `plan_change` with this payload to preview a shared update wit
 {"tool":"propose_bulk_update","args":{"kind":"item","entries":[10001,10002],"changes":{"maxcount":0,"delay":2600},"overrides":[{"entry":10002,"changes":{"delay":1500}}]}}
 ```
 
-For bulk edits and template clones with overrides, use the built-in TrinityCore schema on MySQL 8.0.17+ with InnoDB. The plugin checks field definitions, uses parameterized values and verifies changes within the transaction. `propose_create` with both `copyFrom` and `changes` copies only the template row. Omit changes to use the editor's normal duplicate operation. Use `get_schema` with section to inspect related fields. Vendor and loot replacements require the entire desired list. Plan them first. Loot references cannot nest. The active editor camera and unsaved edits are unavailable through API v3.
+For bulk edits and template clones with overrides, use the built-in TrinityCore schema on MySQL 8.0.17+ with InnoDB. The plugin checks field definitions, uses parameterized values and verifies changes within the transaction. `propose_create` with both `copyFrom` and `changes` copies only the template row. Omit changes to use the editor's normal duplicate operation. Use `get_schema` with section to inspect related fields. Vendor and loot replacements require the entire desired list. Plan them first. Loot references cannot nest. The active editor camera and unsaved edits are unavailable through the plugin API.
 
-Search results are paginated. Use nextOffset until it is null. Some searches fetch a complete list from the app before filtering. Queries need the corresponding MySQL or client data configuration. Model previews require client assets and WebGL. A Set Viewer ID identifies a particular appearance. A display ID identifies a visual. A spawn GUID identifies one placement.
+Searches return every result. Give `limit` (and `offset`) only to page them; then use nextOffset until it is null. Some searches fetch a complete list from the app before filtering. Queries need the corresponding MySQL or client data configuration. Model previews require client assets and WebGL. A Set Viewer ID identifies a particular appearance. A display ID identifies a visual. A spawn GUID identifies one placement.
 
 ## Building scenes
 
@@ -130,3 +133,7 @@ On `oathforge.mcp.discover`, emit `oathforge.mcp.advertise` with a unique source
 ## Development
 
 The runtime is in the root of this folder. From `dev`, run `npm ci`, then `npm test` for an isolated MCP client and simulated Oath Forge services. Run `npm run build` to rebuild the bundled SDK, validator and notices. No package installation is needed for everyday use.
+
+## Batches
+
+`propose_batch` takes `ops`, a list of `{tool, args, each?}`. `each` is a list of objects merged onto `args` (and onto `args.changes`), one operation per object, so one template builds many rows: twenty items from a single operation. Operations run in order and may depend on each other (create a creature, stock it, spawn it). Each operation saves on its own; the first failure stops the batch and says which steps were saved. A batch holds at most 400 expanded operations. Assisted mode asks for one approval for the whole batch; Auto saves immediately. The editor lists reload once, shortly after the answer, instead of after every change. A batch has no single undo, so use `propose_undo` on the individual operations where it applies.

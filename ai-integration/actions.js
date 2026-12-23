@@ -38,9 +38,13 @@ function page(rows, a, fields) {
         )
       )
     : rows
-  const results = matches.slice(offset, offset + (a.limit || 12))
+  const results = a.limit ? matches.slice(offset, offset + a.limit) : matches.slice(offset)
   const end = offset + results.length
-  return { total: matches.length, results, nextOffset: end < matches.length ? end : null }
+  return {
+    total: matches.length,
+    results,
+    nextOffset: end < matches.length ? end : null
+  }
 }
 async function preview(c, a) {
   const { displays } = c.services
@@ -129,6 +133,9 @@ export async function read(c, name, a) {
     }
     case 'get_vendor':
       return exists(await api.npcVendor.load(a.entry))
+    case 'list_extended_costs':
+      requireValue(api.extendedCosts, 'Extended Costs need a newer Oath Forge.')
+      return page(await api.extendedCosts.listCosts(), a, (r) => [r.entry, r.name, r.detail])
     case 'plan_weapon_vendor': {
       const { details, batch } = await weaponPlan(c, a)
       return { status: 'preview', details, sql: batch.sql }
@@ -142,7 +149,10 @@ export async function read(c, name, a) {
         r.template && a.fields.every((k) => Object.hasOwn(r.template, k)),
         'Unknown template column or unsupported record type.'
       )
-      return { entry: a.entry, template: Object.fromEntries(a.fields.map((k) => [k, r.template[k]])) }
+      return {
+        entry: a.entry,
+        template: Object.fromEntries(a.fields.map((k) => [k, r.template[k]]))
+      }
     }
     case 'get_schema': {
       const defs = c.schema.tables[a.kind]
@@ -157,7 +167,11 @@ export async function read(c, name, a) {
         !a.section || a.section === 'template'
           ? table(c, a.kind)
           : requireValue(defs[section[a.section]], 'Section unavailable for this kind.')
-      return { table: t.name, key: t.key, ...page(t.fields, a, (r) => [r.column, r.label]) }
+      return {
+        table: t.name,
+        key: t.key,
+        ...page(t.fields, a, (r) => [r.column, r.label])
+      }
     }
     case 'find_references':
       return service.usage(a.entry)
@@ -335,7 +349,10 @@ async function stock(c, a) {
   next.creature.npcflag = (Number(before.creature.npcflag) | 128) >>> 0
   const added = []
   for (const item of a.items) {
-    added.push({ slot: next.items.length, ...rows.find((r) => r.entry === item) })
+    added.push({
+      slot: next.items.length,
+      ...rows.find((r) => r.entry === item)
+    })
     next.items.push({
       entry: a.entry,
       slot: next.items.length,
@@ -379,11 +396,17 @@ export async function prepare(c, name, a) {
   if (name === 'propose_create' && a.changes) return cloneTemplate(c, a)
   if (name === 'propose_edit_spawn' || name === 'propose_delete_spawn')
     return worldChange(c, a, name === 'propose_delete_spawn')
+  if (name === 'propose_batch') return batch(c, a)
+  if (name === 'propose_extended_cost') return extendedCost(c, a)
+  if (name === 'propose_item_set') return itemSet(c, a)
   if (name === 'propose_vendor' || name === 'propose_loot') return listings(c, a)
   if (name === 'propose_creature_details' || name === 'propose_quest_details')
     return related(c, a, name === 'propose_quest_details')
   if (name === 'propose_change_id') {
-    const load = async () => ({ original: exists(await service.load(entry)), usage: await service.usage(entry) })
+    const load = async () => ({
+      original: exists(await service.load(entry)),
+      usage: await service.usage(entry)
+    })
     await free(service, a.to)
     const snapshot = await load()
     requireValue(entry !== a.to, 'Choose another ID.')
@@ -396,7 +419,11 @@ export async function prepare(c, name, a) {
         await free(service, a.to)
         await check()
         const saved = await service.changeId(entry, a.to)
-        return { from: entry, to: a.to, verified: saved?.template?.[a.kind === 'quest' ? 'ID' : 'entry'] === a.to }
+        return {
+          from: entry,
+          to: a.to,
+          verified: saved?.template?.[a.kind === 'quest' ? 'ID' : 'entry'] === a.to
+        }
       }
     }
   }
@@ -417,7 +444,11 @@ export async function prepare(c, name, a) {
           "SELECT JSON_EXTRACT(IF(@of_ok,'{}','verification failed'),'$') AS verified,LAST_INSERT_ID() AS guid"
         ])
         const results = await c.database.transaction(steps)
-        return { entry: a.vendorEntry, guid: results.at(-1)[0].guid, tiers: a.tiers }
+        return {
+          entry: a.vendorEntry,
+          guid: results.at(-1)[0].guid,
+          tiers: a.tiers
+        }
       }
     }
   }
@@ -434,7 +465,10 @@ export async function prepare(c, name, a) {
         if (source) equal(source, await service.load(a.copyFrom))
         await check()
         const saved = await service.create(entry, title, a.copyFrom)
-        return { entry, verified: saved?.template?.[a.kind === 'quest' ? 'ID' : 'entry'] === entry }
+        return {
+          entry,
+          verified: saved?.template?.[a.kind === 'quest' ? 'ID' : 'entry'] === entry
+        }
       }
     }
   }
@@ -453,7 +487,10 @@ export async function prepare(c, name, a) {
         equal(original, await service.load(entry))
         await check()
         const saved = (await service.save(updated)) ?? (await service.load(entry))
-        return { entry, verified: diff.every((d) => saved?.template[d.field] === d.after) }
+        return {
+          entry,
+          verified: diff.every((d) => saved?.template[d.field] === d.after)
+        }
       }
     }
   }
@@ -469,7 +506,10 @@ export async function prepare(c, name, a) {
       async commit(check) {
         await check()
         const saved = await api.items.createSet(draft)
-        return { entries, verified: entries.every((entry) => saved?.some((r) => r.template.entry === entry)) }
+        return {
+          entries,
+          verified: entries.every((entry) => saved?.some((r) => r.template.entry === entry))
+        }
       }
     }
   }
@@ -492,11 +532,19 @@ export async function prepare(c, name, a) {
       spawnMask: a.spawnMask ?? 1,
       ...(a.kind === 'creature'
         ? { movementType: 0, wanderDistance: 0 }
-        : { rotation: [0, 0, Math.sin(orientation / 2), Math.cos(orientation / 2)], state: 1 })
+        : {
+            rotation: [0, 0, Math.sin(orientation / 2), Math.cos(orientation / 2)],
+            state: 1
+          })
     }
     return {
       summary: 'Spawn ' + a.kind + ' ' + entry,
-      details: { name: template.name, mapName: map.name, facingDegrees: a.facing, spawn },
+      details: {
+        name: template.name,
+        mapName: map.name,
+        facingDegrees: a.facing,
+        spawn
+      },
       undo: (result) => spawnUndo([spawn], [result]),
       async commit(check) {
         equal(template.name, (await api.world.spawnTemplate(a.kind, entry))?.name)
@@ -509,7 +557,10 @@ export async function prepare(c, name, a) {
           removedPaths: [],
           creatureScales: []
         })
-        return { guid: r[a.kind === 'creature' ? 'creatures' : 'gameObjects'][-1], map: a.map }
+        return {
+          guid: r[a.kind === 'creature' ? 'creatures' : 'gameObjects'][-1],
+          map: a.map
+        }
       }
     }
   }
@@ -580,8 +631,7 @@ async function filter(c, a) {
     }
     return k + { eq: '=', ne: '<>', lt: '<', lte: '<=', gt: '>', gte: '>=' }[op] + '?'
   })
-  const limit = a.limit ?? 12,
-    offset = a.offset ?? 0
+  const paged = paging(a.limit, a.offset)
   const rows = await c.database.query(
     'SELECT ' +
       columns.join(',') +
@@ -591,10 +641,30 @@ async function filter(c, a) {
       where.join(' AND ') +
       ' ORDER BY ' +
       ident(key) +
-      ' LIMIT ? OFFSET ?',
-    [...values, limit + 1, offset]
+      paged.sql,
+    [...values, ...paged.params]
   )
-  return { results: rows.slice(0, limit), nextOffset: rows.length > limit ? offset + limit : null }
+  return paged.result(rows)
+}
+/**
+ * Everything by default: a search returns every row it finds. `limit` is only used when the caller asks for pages.
+ * `result` turns the rows read into `{ results, nextOffset }`.
+ */
+function paging(limit, offset = 0) {
+  if (limit === undefined)
+    return {
+      sql: offset ? ' LIMIT 18446744073709551615 OFFSET ?' : '',
+      params: offset ? [offset] : [],
+      result: (rows) => ({ results: rows, nextOffset: null })
+    }
+  return {
+    sql: ' LIMIT ? OFFSET ?',
+    params: [limit + 1, offset],
+    result: (rows) => ({
+      results: rows.slice(0, limit),
+      nextOffset: rows.length > limit ? offset + limit : null
+    })
+  }
 }
 export async function findSpawns(c, a) {
   builtin(c)
@@ -618,8 +688,7 @@ export async function findSpawns(c, a) {
     params.push(a.query)
   }
   const distance = a.position ? 'SQRT(POW(s.position_x-?,2)+POW(s.position_y-?,2)+POW(s.position_z-?,2))' : 'NULL'
-  const limit = a.limit ?? 12,
-    offset = a.offset ?? 0
+  const paged = paging(a.limit, a.offset)
   const sql =
     'SELECT s.guid,s.id AS entry,s.map,t.name,s.position_x AS x,s.position_y AS y,s.position_z AS z,DEGREES(s.orientation) AS facing,s.phaseMask,' +
     distance +
@@ -630,15 +699,15 @@ export async function findSpawns(c, a) {
     ' t ON t.entry=s.id WHERE ' +
     (conditions.join(' AND ') || '1') +
     (a.position ? ' HAVING yards<=?' : '') +
-    ' ORDER BY yards,s.guid LIMIT ? OFFSET ?'
+    ' ORDER BY yards,s.guid' +
+    paged.sql
   const rows = await c.database.query(sql, [
     ...(a.position ?? []),
     ...params,
     ...(a.position ? [a.radius] : []),
-    limit + 1,
-    offset
+    ...paged.params
   ])
-  return { results: rows.slice(0, limit), nextOffset: rows.length > limit ? offset + limit : null }
+  return paged.result(rows)
 }
 async function spawnDetails(c, a) {
   const details = exists(await c.services.world.objectDetails(a.kind, a.guid))
@@ -827,7 +896,14 @@ async function removeSpawns(c, spawns) {
     async commit(check) {
       await verify()
       await check()
-      await world.saveEdits({ map, spawns: [], deleted, paths: [], removedPaths: [], creatureScales: [] })
+      await world.saveEdits({
+        map,
+        spawns: [],
+        deleted,
+        paths: [],
+        removedPaths: [],
+        creatureScales: []
+      })
       return { map, removed: deleted.length }
     }
   }
@@ -884,7 +960,14 @@ async function worldChange(c, a, remove) {
     })
   }
   requireValue(remove || Object.keys(edit).length > 5, 'Supply spawn changes.')
-  const edits = { map, spawns: remove ? [] : [edit], deleted, paths, removedPaths: [], creatureScales: [] }
+  const edits = {
+    map,
+    spawns: remove ? [] : [edit],
+    deleted,
+    paths,
+    removedPaths: [],
+    creatureScales: []
+  }
   return {
     summary: (remove ? 'Delete ' : 'Edit ') + kind + ' spawn ' + guid,
     details: { ...before, requested: a },
@@ -910,6 +993,43 @@ async function listings(c, a) {
   const load = () => (vendor ? service.load(entry) : service.load(table, entry))
   const before = await load(),
     next = structuredClone(before ?? { entry, name: '', users: 0 })
+  const edit = !!(a.merge || a.remove)
+  requireValue(edit || (vendor ? a.items : a.rows), 'Send the full list to replace it, or use merge or remove.')
+  if (edit) {
+    const gone = new Set(a.remove ?? [])
+    if (vendor) {
+      requireValue(before?.isCreature, 'Choose a creature without nested vendor lists.')
+      const given = a.items ?? [],
+        replaced = new Set(a.merge ? given.map((r) => r.item) : [])
+      const keep = before.items
+        .filter((r) => !gone.has(r.item) && !replaced.has(r.item))
+        .map(({ item, ExtendedCost, maxcount, incrtime }) => ({
+          item,
+          ExtendedCost,
+          maxcount,
+          incrtime
+        }))
+      a = { ...a, items: [...keep, ...(a.merge ? given : [])] }
+      requireValue(a.items.length <= 150, 'This would exceed the 150-item vendor limit.')
+    } else {
+      const given = a.rows ?? [],
+        replaced = new Set(a.merge ? given.map((r) => r.Item) : [])
+      const keep = (before?.rows ?? [])
+        .filter((r) => !gone.has(r.Item) && !replaced.has(r.Item))
+        .map(({ Item, Reference, Chance, QuestRequired, LootMode, GroupId, MinCount, MaxCount, Comment }) => ({
+          Item,
+          Reference,
+          Chance,
+          QuestRequired,
+          LootMode,
+          GroupId,
+          MinCount,
+          MaxCount,
+          Comment
+        }))
+      a = { ...a, rows: [...keep, ...(a.merge ? given : [])] }
+    }
+  }
   let ids
   if (vendor) {
     requireValue(
@@ -922,7 +1042,15 @@ async function listings(c, a) {
       requireValue(!keys.has(key) && !!maxcount === !!incrtime, 'Duplicate listing or incomplete restock settings.')
       keys.add(key)
       const old = before.items.find((r) => r.item === item && r.ExtendedCost === ExtendedCost)
-      return { entry, slot, item, ExtendedCost, maxcount, incrtime, VerifiedBuild: old?.VerifiedBuild ?? null }
+      return {
+        entry,
+        slot,
+        item,
+        ExtendedCost,
+        maxcount,
+        incrtime,
+        VerifiedBuild: old?.VerifiedBuild ?? null
+      }
     })
     ids = a.items.map((r) => r.item)
     if (ids.length) next.creature.npcflag = (Number(before.creature.npcflag) | 128) >>> 0
@@ -961,7 +1089,7 @@ async function listings(c, a) {
   const rows = vendor ? 'items' : 'rows'
   return {
     index: vendor ? ['vendors', 'creatures'] : 'loot',
-    summary: 'Replace ' + (vendor ? 'vendor' : table + ' loot') + ' ' + entry,
+    summary: (edit ? 'Update ' : 'Replace ') + (vendor ? 'vendor' : table + ' loot') + ' ' + entry,
     details: { before, after: next },
     async commit(check) {
       equal(before, await load())
@@ -1043,6 +1171,147 @@ async function related(c, a, quest) {
           : JSON.stringify(saved?.[k]) === JSON.stringify(next[k])
       )
       return { entry, verified }
+    }
+  }
+}
+
+// One call, many operations. Each saves on its own, in order; the first failure stops the batch.
+function expandOps(ops) {
+  const out = []
+  for (const o of ops) {
+    if (!o.each) out.push({ tool: o.tool, args: o.args })
+    else
+      for (const e of o.each) {
+        const args = { ...o.args, ...e }
+        if (o.args.changes || e.changes) args.changes = { ...o.args.changes, ...e.changes }
+        out.push({ tool: o.tool, args })
+      }
+    if (out.length > 400) throw new InputError('A batch can hold at most 400 operations.')
+  }
+  return out
+}
+function indexesFor(tool, a) {
+  if (tool === 'propose_vendor' || tool === 'propose_vendor_stock') return ['vendors', 'creatures']
+  if (tool === 'propose_weapon_vendor') return ['items', 'creatures', 'vendors']
+  if (tool === 'propose_loot') return 'loot'
+  if (tool === 'propose_gear_set') return 'items'
+  if (tool === 'propose_creature_details') return 'creatures'
+  if (tool === 'propose_quest_details') return 'quests'
+  if (/spawn|extended_cost|item_set|batch/.test(tool)) return undefined
+  return services[a.kind]
+}
+async function batch(c, a) {
+  const ops = expandOps(a.ops)
+  const index = [...new Set(ops.flatMap((o) => [indexesFor(o.tool, o.args)].flat()).filter(Boolean))]
+  return {
+    index,
+    summary: 'Batch of ' + ops.length + ' changes',
+    details: {
+      steps: ops.map((o, i) => ({
+        step: i + 1,
+        tool: o.tool,
+        id: o.args.entry ?? o.args.firstEntry ?? o.args.id,
+        name: o.args.name
+      }))
+    },
+    async commit(check) {
+      await check()
+      const steps = []
+      for (const [i, o] of ops.entries()) {
+        try {
+          if (i && i % 25 === 0) await check()
+          const action = await prepare(c, o.tool, o.args)
+          const result = await action.commit(async () => {})
+          steps.push({
+            step: i + 1,
+            tool: o.tool,
+            summary: action.summary,
+            result
+          })
+        } catch (e) {
+          const why = e instanceof InputError ? e.message : 'Save failed. Check the record before retrying.'
+          throw new InputError(
+            'Step ' + (i + 1) + ' (' + o.tool + ') failed: ' + why + ' ' + steps.length + ' earlier step(s) were saved.'
+          )
+        }
+      }
+      return {
+        count: steps.length,
+        verified: steps.every((s) => s.result?.verified !== false),
+        steps
+      }
+    }
+  }
+}
+const costColumns = (a) => {
+  const patch = {}
+  if (a.honor !== undefined) patch.honor_points = a.honor
+  if (a.arena !== undefined) patch.arena_points = a.arena
+  if (a.items)
+    for (let slot = 1; slot <= 5; slot++) {
+      patch['req_item_' + slot] = a.items[slot - 1]?.item ?? 0
+      patch['req_item_cost_' + slot] = a.items[slot - 1]?.count ?? 0
+    }
+  return patch
+}
+async function extendedCost(c, a) {
+  const api = c.services.extendedCosts
+  requireValue(api, 'Extended Costs need a newer Oath Forge.')
+  const id = a.id ?? (await api.nextEntry())
+  const before = await api.load(id),
+    patch = costColumns(a)
+  if (!before && a.copyFrom) requireValue(await api.load(a.copyFrom), 'The cost to copy does not exist.')
+  if (a.items)
+    await checkItems(
+      c,
+      a.items.map((r) => r.item)
+    )
+  return {
+    summary: (before ? 'Update' : 'Create') + ' extended cost ' + id,
+    details: { id, exists: !!before, changes: patch },
+    async commit(check) {
+      equal(before, await api.load(id))
+      await check()
+      const record = before ?? (await api.create(id, '', a.copyFrom))
+      const saved = await api.save({
+        template: { ...record.template, ...patch }
+      })
+      return {
+        id,
+        verified: Object.entries(patch).every(([k, v]) => Number(saved.template[k]) === v)
+      }
+    }
+  }
+}
+async function itemSet(c, a) {
+  const api = c.services.itemSets
+  requireValue(api, 'Item sets need a newer Oath Forge.')
+  const id = a.id ?? (await api.nextEntry())
+  const before = await api.load(id),
+    patch = { name_enus: a.name }
+  if (!before && a.copyFrom) requireValue(await api.load(a.copyFrom), 'The set to copy does not exist.')
+  if (a.items) for (let i = 0; i < 17; i++) patch['item_' + (i + 1)] = a.items[i] ?? 0
+  if (a.bonuses)
+    for (let i = 0; i < 8; i++) {
+      patch['effect_item_count_' + (i + 1)] = a.bonuses[i]?.pieces ?? 0
+      patch['effect_spell_id_' + (i + 1)] = a.bonuses[i]?.spell ?? 0
+    }
+  return {
+    summary: (before ? 'Update' : 'Create') + ' item set ' + id + ' ' + a.name,
+    details: { id, exists: !!before, changes: patch },
+    async commit(check) {
+      equal(before, await api.load(id))
+      await check()
+      const record = before ?? (await api.create(id, a.name, a.copyFrom))
+      const saved = await api.save({
+        template: { ...record.template, ...patch }
+      })
+      const assigned = await api.assigned(id)
+      return {
+        id,
+        pieces: assigned.length,
+        verified: Object.entries(patch).every(([k, v]) => saved.template[k] === v || Number(saved.template[k]) === v)
+      }
     }
   }
 }

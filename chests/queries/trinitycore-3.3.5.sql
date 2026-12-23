@@ -22,7 +22,7 @@ DELETE FROM gameobject_template WHERE entry = ?;
 
 -- name: template.loot-users
 SELECT entry, name FROM gameobject_template
-WHERE type IN (3, 25) AND Data1 = ? AND entry <> ? ORDER BY entry LIMIT 50;
+WHERE type IN (3, 25) AND Data1 = ? AND entry <> ? ORDER BY entry;
 
 -- name: addon.select
 SELECT * FROM gameobject_template_addon WHERE entry = ?;

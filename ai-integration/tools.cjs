@@ -3,11 +3,20 @@ const ajv = new Ajv({ ownProperties: true, strict: true })
 const tools = [],
   checks = new Map()
 const text = (maxLength = 128) => ({ type: 'string', maxLength })
-const integer = (minimum = 0, maximum = 4294967295) => ({ type: 'integer', minimum, maximum })
+const integer = (minimum = 0, maximum = 4294967295) => ({
+  type: 'integer',
+  minimum,
+  maximum
+})
 const id = integer(1)
 const choice = (...values) => ({ type: 'string', enum: values })
-const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false })
-const page = { limit: integer(1, 50), offset: integer(0, 1000000) }
+const object = (properties, required = []) => ({
+  type: 'object',
+  properties,
+  required,
+  additionalProperties: false
+})
+const page = { limit: integer(1, 1000000), offset: integer(0, 1000000) }
 const kind = choice('item', 'creature', 'gameobject', 'quest')
 const record = choice(...kind.enum, 'spell', 'npcText')
 const spawn = choice('creature', 'gameobject')
@@ -44,7 +53,11 @@ add(
 add(
   'get_record',
   'Load a saved record including related rows. Optional fields select only named template columns.',
-  { kind: record, entry: id, fields: { type: 'array', items: text(80), minItems: 1, maxItems: 50 } },
+  {
+    kind: record,
+    entry: id,
+    fields: { type: 'array', items: text(80), minItems: 1, maxItems: 50 }
+  },
   ['kind', 'entry']
 )
 add(
@@ -112,7 +125,10 @@ add(
   },
   ['kind', 'id']
 )
-add('search_maps', 'List client maps by name or map number.', { query: text(), ...page })
+add('search_maps', 'List client maps by name or map number.', {
+  query: text(),
+  ...page
+})
 add(
   'get_spawn',
   'Read a saved creature or game object by spawn GUID, including position, facing in degrees and waypoints.',
@@ -143,7 +159,13 @@ add(
 add(
   'propose_create',
   'Queue a new named template, optionally cloned from a saved entry. Optional changes with copyFrom clone the template row only.',
-  { kind, entry: id, name: { ...text(150), minLength: 1 }, copyFrom: id, changes: changesSchema() },
+  {
+    kind,
+    entry: id,
+    name: { ...text(150), minLength: 1 },
+    copyFrom: id,
+    changes: changesSchema()
+  },
   ['kind', 'entry', 'name']
 )
 add(
@@ -164,7 +186,11 @@ add(
     bonding: integer(0, 5),
     allowableClass: integer(-1, 2047),
     socketBonus: integer(0, 2147483647),
-    sockets: { type: 'array', maxItems: 3, items: { type: 'integer', enum: [0, 1, 2, 4, 8] } },
+    sockets: {
+      type: 'array',
+      maxItems: 3,
+      items: { type: 'integer', enum: [0, 1, 2, 4, 8] }
+    },
     stats: {
       type: 'array',
       maxItems: 10,
@@ -183,7 +209,12 @@ add(
     kind: spawn,
     entry: id,
     map: integer(0, 65535),
-    position: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number', minimum: -20000, maximum: 20000 } },
+    position: {
+      type: 'array',
+      minItems: 3,
+      maxItems: 3,
+      items: { type: 'number', minimum: -20000, maximum: 20000 }
+    },
     facing: { type: 'number', minimum: 0, maximum: 360 },
     phaseMask: integer(1, 65535),
     spawnMask: integer(1, 255),
@@ -197,7 +228,16 @@ add('get_vendor', 'Read a creature vendor list, ordered slots, flags, costs and 
 add(
   'propose_vendor_stock',
   'Append unlimited gold-price items to an existing creature and enable the vendor flag. Preserves current listings. ',
-  { entry: id, items: { type: 'array', minItems: 1, maxItems: 150, uniqueItems: true, items: integer(1, 2147483647) } },
+  {
+    entry: id,
+    items: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 150,
+      uniqueItems: true,
+      items: integer(1, 2147483647)
+    }
+  },
   ['entry', 'items']
 )
 const progression = {
@@ -254,11 +294,21 @@ function checksSchema(name) {
   return tools.find((t) => t.name === name).inputSchema.properties
 }
 
-const array = (items, maxItems = 100, minItems = 1) => ({ type: 'array', items, minItems, maxItems })
+const array = (items, maxItems = 100, minItems = 1) => ({
+  type: 'array',
+  items,
+  minItems,
+  maxItems
+})
 const ids = { ...array(id), uniqueItems: true }
 const fields = checksSchema('get_record').fields
 const changes = changesSchema()
-const bulk = { kind, entries: ids, changes, overrides: array(object({ entry: id, changes }, ['entry', 'changes'])) }
+const bulk = {
+  kind,
+  entries: ids,
+  changes,
+  overrides: array(object({ entry: id, changes }, ['entry', 'changes']))
+}
 add(
   'get_records',
   'Read up to 100 templates with related records or selected fields, in order.',
@@ -330,7 +380,17 @@ const point = object({ position, facing, delay: integer(), moveType: integer(0, 
 add(
   'propose_edit_spawn',
   'Edit saved spawn. Facing in degrees. waypoints creates a new patrol for a stationary creature.',
-  { kind: spawn, guid: id, map, position, facing, phaseMask, spawnMask, respawn, waypoints: array(point, 200, 2) },
+  {
+    kind: spawn,
+    guid: id,
+    map,
+    position,
+    facing,
+    phaseMask,
+    spawnMask,
+    respawn,
+    waypoints: array(point, 200, 2)
+  },
   ['kind', 'guid', 'map']
 )
 add(
@@ -346,19 +406,26 @@ add('propose_change_id', 'Renumber using the editor reference migration. Plan fi
 ])
 add(
   'propose_vendor',
-  'Replace ordered direct vendor listings. An empty array clears the list. maxcount and incrtime (seconds) go together.',
+  'Replace ordered direct vendor listings (an empty array clears the list), or edit them in place: merge adds or updates the listed items and keeps the rest, remove drops items by ID. maxcount and incrtime (seconds) go together.',
   {
     entry: id,
+    merge: { type: 'boolean' },
+    remove: { ...ids, maxItems: 150 },
     items: array(
       object(
-        { item: integer(1, 2147483647), ExtendedCost: integer(), maxcount: integer(0, 255), incrtime: integer() },
+        {
+          item: integer(1, 2147483647),
+          ExtendedCost: integer(),
+          maxcount: integer(0, 255),
+          incrtime: integer()
+        },
         ['item']
       ),
       150,
       0
     )
   },
-  ['entry', 'items']
+  ['entry']
 )
 const lootRow = object(
   {
@@ -376,9 +443,14 @@ const lootRow = object(
 )
 add(
   'propose_loot',
-  'Create or replace a loot entry. Use get_loot first. Chance in percent. Zero means equal grouped chance.',
-  { ...checksSchema('get_loot'), rows: array(lootRow, 250) },
-  ['table', 'entry', 'rows']
+  'Create or replace a loot entry, or edit it in place: merge adds or updates the listed rows (by Item) and keeps the rest, remove drops items by ID. Chance in percent. Zero means equal grouped chance.',
+  {
+    ...checksSchema('get_loot'),
+    merge: { type: 'boolean' },
+    remove: { ...ids, maxItems: 250 },
+    rows: array(lootRow, 250)
+  },
+  ['table', 'entry']
 )
 add(
   'propose_creature_details',
@@ -390,7 +462,15 @@ add(
     spells: changes,
     resistances: changes,
     equipment: array(
-      object({ id: integer(1, 127), main: integer(), off: integer(), ranged: integer() }, ['id']),
+      object(
+        {
+          id: integer(1, 127),
+          main: integer(),
+          off: integer(),
+          ranged: integer()
+        },
+        ['id']
+      ),
       127,
       0
     )
@@ -463,15 +543,31 @@ add(
     phaseMask,
     clear: flag,
     add: array(
-      object({ ...template, id: name, position: ground, facing: angle, faceTarget: spot, snap: flag }, [
-        'kind',
-        'entry',
-        'position'
-      ]),
+      object(
+        {
+          ...template,
+          id: name,
+          position: ground,
+          facing: angle,
+          faceTarget: spot,
+          snap: flag
+        },
+        ['kind', 'entry', 'position']
+      ),
       200
     ),
     move: array(
-      object({ id: name, position: ground, offset: position, facing: angle, faceTarget: spot, snap: flag }, ['id']),
+      object(
+        {
+          id: name,
+          position: ground,
+          offset: position,
+          facing: angle,
+          faceTarget: spot,
+          snap: flag
+        },
+        ['id']
+      ),
       200
     ),
     remove: array(name, 200)
@@ -510,6 +606,55 @@ add(
   { revision: integer(1) },
   ['revision']
 )
+add(
+  'list_extended_costs',
+  'List client Extended Cost rows (what a vendor charges besides gold) with a readable description. Optional text filter.',
+  { query: text(), ...page }
+)
+const costItem = object({ item: id, count: integer(1, 4294967295) }, ['item', 'count'])
+add(
+  'propose_extended_cost',
+  'Create or update an Extended Cost row in the client DBC database (ItemExtendedCost). Omit id for the next free one. items are the currencies or items it asks for (up to 5). Export the DBC afterwards so the client sees it.',
+  {
+    id: integer(1, 4294967295),
+    copyFrom: id,
+    honor: integer(0, 4294967295),
+    arena: integer(0, 4294967295),
+    items: array(costItem, 5, 0)
+  }
+)
+add(
+  'propose_item_set',
+  'Create or update an item set in the client DBC database (ItemSet.dbc): name, up to 17 pieces and up to 8 bonuses (pieces needed plus spell). Pieces are also assigned to the set in item_template so the server counts them. Omit id for the next free one. Export the DBC afterwards.',
+  {
+    id: integer(1, 4294967295),
+    name: { ...text(100), minLength: 1 },
+    copyFrom: id,
+    items: array(integer(1, 2147483647), 17, 0),
+    bonuses: array(object({ pieces: integer(1, 17), spell: id }, ['pieces', 'spell']), 8, 0)
+  },
+  ['name']
+)
+const batchable = tools.filter((t) => t.name.startsWith('propose_')).map((t) => t.name)
+const op = object(
+  {
+    tool: choice(...batchable.filter((n) => n !== 'propose_undo' && n !== 'propose_scene')),
+    args: { type: 'object' },
+    each: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 400,
+      items: { type: 'object' }
+    }
+  },
+  ['tool', 'args']
+)
+add(
+  'propose_batch',
+  'Run many propose_* operations in one call, in order, in one approval. Each op is {tool, args, each?}. each is a list of objects merged onto args (and onto args.changes), one operation per object, so one template builds many rows. Operations may depend on earlier ones (create a creature, then stock and spawn it). Each operation saves on its own; the first failure stops the batch and reports which steps were saved. At most 400 operations after each is expanded. Prefer this over repeated single calls.',
+  { ops: array(op, 100) },
+  ['ops']
+)
 const proposals = tools.filter((t) => t.name.startsWith('propose_'))
 add(
   'plan_change',
@@ -522,16 +667,43 @@ add('list_extensions', 'List active read-only data sources advertised by other O
 add(
   'read_extension',
   'Read an advertised plugin dataset by source ID, optional record entry and page.',
-  { source: { ...text(96), pattern: '^[a-z][a-z0-9.-]+$' }, entry: id, ...page },
+  {
+    source: { ...text(96), pattern: '^[a-z][a-z0-9.-]+$' },
+    entry: id,
+    ...page
+  },
   ['source']
 )
 
+// Shared by the validator and the renderer: one operation per entry of each, merged onto args.
+function expand(ops) {
+  const out = []
+  for (const o of ops) {
+    if (!o.each) out.push({ tool: o.tool, args: o.args })
+    else
+      for (const e of o.each) {
+        const args = { ...o.args, ...e }
+        if (o.args.changes || e.changes) args.changes = { ...o.args.changes, ...e.changes }
+        out.push({ tool: o.tool, args })
+      }
+    if (out.length > 400) throw Error('A batch can hold at most 400 operations.')
+  }
+  return out
+}
 module.exports = {
   tools,
+  expand,
   validate(name, args) {
     const check = checks.get(name)
     if (!check) throw Error('Unknown tool')
     if (!check(args)) throw Error(ajv.errorsText(check.errors))
     if (name === 'plan_change') module.exports.validate(args.tool, args.args)
+    if (name === 'propose_batch') {
+      const list = expand(args.ops)
+      list.forEach((o, i) => {
+        const inner = checks.get(o.tool)
+        if (!inner(o.args)) throw Error('Step ' + (i + 1) + ' (' + o.tool + '): ' + ajv.errorsText(inner.errors))
+      })
+    }
   }
 }

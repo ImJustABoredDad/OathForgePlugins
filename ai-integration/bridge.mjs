@@ -55,7 +55,7 @@ export function start(ctx) {
         const request = JSON.parse(data)
         if (request.token !== token || !enabled()) return socket.destroy()
         validate(request.name, request.args)
-        socket.setTimeout(40000)
+        socket.setTimeout(170000)
         pending.set(key, {
           socket,
           job: { key, received: Date.now(), name: request.name, args: request.args },
@@ -91,7 +91,7 @@ export function start(ctx) {
     return {
       file: join(ctx.folder, 'server.cjs'),
       count: tools.length,
-      version: '1.3.1',
+      version: '1.4.0',
       ready: server.listening && enabled()
     }
   })

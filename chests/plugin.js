@@ -428,8 +428,7 @@ function contentsTab(root, editor) {
         h(
           'ul',
           { class: 'plain-list' },
-          ...shared.slice(0, 8).map((s) => h('li', {}, `${s.entry} ${s.name}`)),
-          ...(shared.length > 8 ? [h('li', { class: 'muted' }, `… and ${shared.length - 8} more`)] : [])
+          ...shared.map((s) => h('li', {}, `${s.entry} ${s.name}`))
         )
       )
     )
