@@ -1,6 +1,6 @@
 # MCP Server for Oath Forge
 
-This optional plugin for Oath Forge 0.5.0 or later connects a local, stdio-capable MCP client to a running Oath Forge installation. It uses Oath Forge's services and active game version. The plugin includes its runtime dependencies. It needs no separate database login, network listener, AI account or model key.
+This optional plugin for Oath Forge 0.5.1 or later connects a local, stdio-capable MCP client to a running Oath Forge installation. It uses Oath Forge's services and active game version. The plugin includes its runtime dependencies. It needs no separate database login, network listener, AI account or model key.
 
 ## Install
 

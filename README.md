@@ -1,6 +1,6 @@
 # Oath Forge plugins
 
-Optional plugins for [Oath Forge](../Source), for app version 0.5.0 or later. Oath Forge doesn't ship or copy any of them.
+Optional plugins for [Oath Forge](../Source), for app version 0.5.1 or later. Oath Forge doesn't ship or copy any of them.
 
 ## Install
 

@@ -116,7 +116,7 @@ const api = {
 }
 let journal = {}
 global.core = {
-  appVersion: '0.5.0',
+  appVersion: '0.5.1',
   events: {
     handlers: new Map(),
     on(k, fn) {

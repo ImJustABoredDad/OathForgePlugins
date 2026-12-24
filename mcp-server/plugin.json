@@ -2,7 +2,7 @@
   "id": "mcp-server",
   "name": "MCP Server",
   "version": "1.4.0",
-  "minAppVersion": "0.5.0",
+  "minAppVersion": "0.5.1",
   "author": "Oath Forge",
   "description": "Local MCP tools for records, armor sets, previews, map spawns and scene building. Read-only by default. Choose Assisted or Auto in Write Mode.",
   "main": "plugin.js",
